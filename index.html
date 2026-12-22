@@ -423,5 +423,74 @@ addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key=="Enter")$("[dat
 const paintLook=paint;paint=()=>{paintLook();$("meta[name=theme-color]").content=fight?"#000000":"#14467f"};paint();
 if(location.protocol=="https:")navigator.serviceWorker?.register("sw.js");
 </script>
+   <script>
+(()=>{
+  const WKEY=KEY+".weight";
+  let weights=[];
+  try{weights=JSON.parse(localStorage.getItem(WKEY))||[]}catch(e){}
+  const saveW=()=>{try{localStorage.setItem(WKEY,JSON.stringify(weights))}catch(e){}};
+
+  const origExtra=extra;
+  extra=()=>{
+    const list=[...weights].filter(x=>x&&x.date&&Number.isFinite(+x.kg)).sort((a,b)=>a.date.localeCompare(b.date));
+    const latest=list[list.length-1];
+    const minW=list.length?Math.min(...list.map(x=>+x.kg))-0.5:0;
+    const maxW=list.length?Math.max(...list.map(x=>+x.kg))+0.5:1;
+    const span=Math.max(1,maxW-minW);
+
+    let chart="<small>Log at least 2 weigh-ins to see your trend line.</small>";
+    if(list.length>1){
+      const pts=list.map((x,i)=>{
+        const px=(i*300)/(list.length-1);
+        const py=95-((+x.kg-minW)/span)*80;
+        return `${px.toFixed(1)},${py.toFixed(1)}`;
+      }).join(" L");
+      chart=`<svg viewBox="0 0 300 105">
+        <path d="M${pts} L300,105 L0,105Z" fill="var(--mat)" opacity=".15"/>
+        <path class="draw" pathLength="1" stroke-dasharray="1" d="M${pts}" fill="none" stroke="var(--mat)" stroke-width="3"/>
+        <text x="0" y="12">${maxW.toFixed(1)} kg</text>
+        <text x="0" y="102">${minW.toFixed(1)} kg</text>
+      </svg>`;
+    }
+
+    const recent=[...list].reverse().slice(0,5)
+      .map(x=>`<button type="button" class="chip" data-delw="${esc(x.date)}" title="Tap to remove">${esc(x.date.slice(5))}: <b>${esc(x.kg)} kg</b> ×</button>`)
+      .join("");
+
+    return origExtra()+`<h2>Weight</h2><div class="card" data-wcard="1">
+      <div class="row" style="margin-bottom:8px">
+        <label>Date<input type="date" data-wdate value="${iso(new Date())}"></label>
+        <label>Weight (kg)<input type="text" inputmode="decimal" autocomplete="off" data-wkg placeholder="${latest?esc(latest.kg):"75.0"}"></label>
+        <button type="button" class="primary" data-wadd style="align-self:flex-end">Log</button>
+      </div>
+      ${latest?`<div style="margin:6px 0"><span class="big">${esc(latest.kg)} kg</span> <small style="display:inline">latest (${esc(latest.date)})</small></div>`:""}
+      ${chart}
+      <div class="tags">${recent}</div>
+    </div>`;
+  };
+
+  document.addEventListener("click",e=>{
+    const addBtn=e.target.closest("[data-wadd]");
+    if(addBtn){
+      const card=addBtn.closest("[data-wcard]");
+      const d=card?.querySelector("[data-wdate]")?.value;
+      const raw=(card?.querySelector("[data-wkg]")?.value||"").trim().replace(",",".");
+      const kg=Number(raw);
+      if(!d||!raw||!Number.isFinite(kg)||kg<=0||kg>400){say("Enter a valid weight");return}
+      weights=weights.filter(x=>x.date!==d).concat({date:d,kg});
+      saveW();
+      say(`Logged ${kg} kg`);
+      render();
+      return;
+    }
+    const delBtn=e.target.closest("[data-delw]");
+    if(delBtn){
+      weights=weights.filter(x=>x.date!==delBtn.dataset.delw);
+      saveW();
+      render();
+    }
+  });
+})();
+</script>
 </body>
 </html>
